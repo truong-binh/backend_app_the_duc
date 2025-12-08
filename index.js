@@ -17,6 +17,9 @@ import Insight from "./models/Insight.js";
 import { analyzeUserFitness } from "./utils/aiAnalytics.js";
 
 import userRoutes from "./routes/userRoutes.js";
+import trendRoutes from "./routes/trendRoutes.js";
+import workoutRoutes from "./routes/workoutRoutes.js";
+import videoRoutes from "./routes/video.js";
 
 dotenv.config();
 
@@ -35,6 +38,9 @@ app.use("/api/v1/analytics", analyticsRoutes);
 app.use("/api/v1/activity", activityRoutes);
 app.use("/api/v1/goals", goalRoutes);
 app.use("/api/v1/chat", chatRoutes);
+app.use("/api/v1/trend", trendRoutes);
+app.use("/workout", workoutRoutes);
+app.use("/video", videoRoutes);
 
 // 🧭 Test route
 app.get("/", (req, res) => {
