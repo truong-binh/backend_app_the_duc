@@ -1,0 +1,1289 @@
+# ==================================================
+# Path: D:\CODE\backend_app_the_duc
+# Detected tech: javascript, typescript
+# ==================================================
+
+## DIRECTORY STRUCTURE
+```
+backend_app_the_duc/
+├── .git/
+├── config/
+│   └── db.js
+├── controllers/
+│   ├── activityController.js
+│   ├── analyticsController.js
+│   ├── chatController.js
+│   ├── goalController.js
+│   ├── trendController.js
+│   └── userController.js
+├── models/
+│   ├── Activity.js
+│   ├── ChatLog.js
+│   ├── Goal.js
+│   ├── Insight.js
+│   └── User.js
+├── node_modules/
+├── routes/
+│   ├── activityRoutes.js
+│   ├── analyticsRoutes.js
+│   ├── chatRoutes.js
+│   ├── goalRoutes.js
+│   ├── trendRoutes.js
+│   ├── userRoutes.js
+│   ├── video.js
+│   └── workoutRoutes.js
+├── uploads/
+│   ├── 1ace2a8168703ffeb97da464dd90648d
+│   ├── 213a36ccae9b878a25197635b534d04c
+│   ├── 286f256f722b4d53f14f3e2331b805a0
+│   ├── 2c3e77d2ce45f516dbefd62b6126c428
+│   ├── 2da59d0f7a8c35c4dc9491464bebe4ec
+│   ├── 305cd2f71acff02b0d31f7957521c173
+│   ├── 4571dca44e5ca7790a59d637604fc15b
+│   ├── 481c78bfb763be6549052f0ee3b3adc0
+│   ├── 4a7bc565318574b850d13e93dbfd77dd
+│   ├── 4ab4e267fbcf39ef9c0729ca4b5eb451
+│   ├── 4c51880295a1c79a5edde62d3f6f7246
+│   ├── 4cdcc0dd85f5e7026f576881484606a5
+│   ├── 5ab44836a226b7430ff4260bf73bc051
+│   ├── 5baa96075bffe7cd011f920a8edfc5ce
+│   ├── 6e9dd38edb42cfc6fa466313eb885c59
+│   ├── 8240b36da3b8a99c004e952335bbdbd7
+│   ├── 8566a37be0dae9b2046232761c4c3195
+│   ├── 930dd4763368a6cb00d766e0dbf0e9f7
+│   ├── 9c2a86569adf0a06c29d93a180606be6
+│   ├── a90daf286213d4dc81a5ab8d74f4c2f3
+│   ├── b303c0fa9deac84c7dd4fd33139d3b99
+│   ├── b74a97f49aad3184efe94555313b7c5f
+│   ├── ca4397a2745d7a314d6776da40624fac
+│   ├── dc9942eed10997e3454c251d4051ae6d
+│   └── f3faa5329449c77282bc840b21149d89
+├── utils/
+│   ├── aiAnalytics.js
+│   ├── aiHelper.js
+│   ├── extractFrames.js
+│   ├── geminiFrames.js
+│   ├── geminiVideo.js
+│   ├── trendUtils.js
+│   ├── videoAI.js
+│   └── videoFrames.js
+├── .env
+├── .gitignore
+├── index.js
+├── package-lock.json
+├── package.json
+└── source_dump.txt
+```
+
+## FILE CONTENTS
+
+### index.js
+```js
+import express from "express";
+import dotenv from "dotenv";
+import cors from "cors";
+import bodyParser from "body-parser";
+import cron from "node-cron";
+import connectDB from "./config/db.js";
+
+// Import routes
+import analyticsRoutes from "./routes/analyticsRoutes.js";
+import activityRoutes from "./routes/activityRoutes.js";
+import goalRoutes from "./routes/goalRoutes.js";
+import chatRoutes from "./routes/chatRoutes.js";
+
+// Import models và utils cho cron
+import Activity from "./models/Activity.js";
+import Insight from "./models/Insight.js";
+import { analyzeUserFitness } from "./utils/aiAnalytics.js";
+
+import userRoutes from "./routes/userRoutes.js";
+import trendRoutes from "./routes/trendRoutes.js";
+import workoutRoutes from "./routes/workoutRoutes.js";
+import videoRoutes from "./routes/video.js";
+
+dotenv.config();
+
+// 🧩 Khởi tạo express app
+const app = express();
+
+// 🧱 Middleware
+app.use(cors());
+app.use(bodyParser.json({ limit: "10mb" }));
+
+// 🗄️ Kết nối MongoDB
+connectDB();
+
+// 🚀 Routes
+app.use("/api/v1/analytics", analyticsRoutes);
+app.use("/api/v1/activity", activityRoutes);
+app.use("/api/v1/goals", goalRoutes);
+app.use("/api/v1/chat", chatRoutes);
+app.use("/api/v1/trend", trendRoutes);
+app.use("/workout", workoutRoutes);
+app.use("/video", videoRoutes);
+
+// 🧭 Test route
+app.get("/", (req, res) => {
+    res.send("🏋️‍♂️ Fitness AI Backend is running...");
+});
+
+app.use("/api/v1/users", userRoutes);
+
+// ⏰ Cron job tự động phân tích mỗi ngày lúc 6h sáng
+cron.schedule("0 6 * * *", async () => {
+    console.log("🔄 Đang chạy phân tích dữ liệu hằng ngày...");
+    try {
+        const userIds = await Activity.distinct("userId");
+        for (const userId of userIds) {
+            const data = await Activity.find({ userId })
+                .sort({ date: -1 })
+                .limit(7);
+            if (data.length === 0) continue;
+            const result = await analyzeUserFitness(data, {});
+            await Insight.create({ userId, ...result });
+        }
+        console.log("✅ Đã lưu gợi ý AI cho tất cả người dùng.");
+    } catch (err) {
+        console.error("❌ Cron Job Error:", err.message);
+    }
+});
+
+// 🚪 Khởi động server
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
+
+```
+
+### config\db.js
+```js
+import mongoose from "mongoose";
+
+const connectDB = async () => {
+    try {
+        await mongoose.connect(process.env.MONGO_URI, {
+            useNewUrlParser: true,
+            useUnifiedTopology: true,
+        });
+        console.log("✅ MongoDB Atlas connected successfully!");
+    } catch (error) {
+        console.error("❌ MongoDB connection failed:", error.message);
+        process.exit(1);
+    }
+};
+
+export default connectDB;
+
+```
+
+### controllers\activityController.js
+```js
+import Activity from "../models/Activity.js";
+
+export const uploadActivity = async (req, res) => {
+    try {
+        const { userId, date, steps, distance_m, calories, source, intervals } =
+            req.body;
+        const activity = new Activity({
+            userId,
+            date,
+            steps,
+            distance_m,
+            calories,
+            source,
+            intervals,
+        });
+        await activity.save();
+        res.json({ message: "✅ Activity saved successfully", activity });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+};
+
+export const getUserActivities = async (req, res) => {
+    try {
+        const data = await Activity.find({ userId: req.params.userId }).sort({
+            date: -1,
+        });
+        res.json(data);
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+};
+
+```
+
+### controllers\analyticsController.js
+```js
+import Activity from "../models/Activity.js";
+import Insight from "../models/Insight.js";
+import { analyzeUserFitness } from "../utils/aiAnalytics.js";
+
+export const analyzeUserData = async (req, res) => {
+    try {
+        const { userId, userProfile } = req.body;
+
+        // Lấy dữ liệu 7 ngày gần nhất
+        const recentData = await Activity.aggregate([
+            { $match: { userId } },
+            { $sort: { date: -1, steps: -1 } }, // sắp bước lớn nhất cùng ngày sẽ lấy bước lớn nhất
+            { $group: { _id: "$date", doc: { $first: "$$ROOT" } } },
+            { $sort: { _id: -1 } }, // sắp lại theo ngày giảm dần
+            { $limit: 7 },
+            { $replaceRoot: { newRoot: "$doc" } },
+        ]);
+
+        if (!recentData || recentData.length === 0) {
+            return res
+                .status(404)
+                .json({ message: "Không có dữ liệu hoạt động." });
+        }
+
+        // Gọi AI phân tích
+        const result = await analyzeUserFitness(recentData, userProfile);
+
+        // Lưu vào MongoDB
+        const insight = await Insight.create({
+            userId,
+            overview: result.overview,
+            suggestions: result.suggestions,
+            target: result.target,
+        });
+
+        res.json({
+            message: "✅ Phân tích thành công",
+            insight,
+        });
+    } catch (error) {
+        console.error("AI Analytics Error:", error.message);
+        res.status(500).json({ error: error.message });
+    }
+};
+
+```
+
+### controllers\chatController.js
+```js
+import ChatLog from "../models/ChatLog.js";
+import Activity from "../models/Activity.js";
+import { getAISuggestion } from "../utils/aiHelper.js";
+
+export const chatWithAI = async (req, res) => {
+    try {
+        const { userId, message, context = {}, userProfile = {} } = req.body;
+
+        if (!userId) {
+            return res.status(400).json({ error: "Missing userId" });
+        }
+
+        // 1) Lấy 7 ngày gần nhất
+        const last7 = await Activity.find({ userId })
+            .sort({ date: -1 })
+            .limit(7);
+
+        // 2) Chuẩn hoá dữ liệu cho AI
+        const activity7Days = last7.map(a => ({
+            date: a.date,
+            steps: a.steps,
+            distanceKm: (a.distance / 1000).toFixed(2),
+            calories: Math.round(a.calories),
+        }));
+
+        // 3) Tính xu hướng 7 ngày
+        const trend = (() => {
+            if (activity7Days.length < 2) return "Không đủ dữ liệu";
+
+            const first = activity7Days[activity7Days.length - 1].steps;
+            const last = activity7Days[0].steps;
+
+            if (last > first * 1.1) return "Tăng";
+            if (last < first * 0.9) return "Giảm";
+            return "Ổn định";
+        })();
+
+        // 4) Ghép toàn bộ context
+        const enhancedContext = {
+            ...context,
+            userProfile,
+            last7Days: activity7Days,
+            trend7days: trend
+        };
+
+        // 5) Gửi vào AI
+        const aiResponse = await getAISuggestion(enhancedContext, message);
+
+        // 6) Lưu log
+        await ChatLog.create({
+            userId,
+            message,
+            aiResponse,
+            context: enhancedContext
+        });
+
+        res.json({
+            aiResponse,
+            last7Days: activity7Days,
+            trend7days: trend
+        });
+
+    } catch (error) {
+        console.error("Chat error:", error);
+        res.status(500).json({ error: error.message });
+    }
+};
+
+```
+
+### controllers\goalController.js
+```js
+import Goal from "../models/Goal.js";
+
+export const getGoals = async (req, res) => {
+    try {
+        const goals = await Goal.find();
+        res.status(200).json(goals);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+};
+
+export const createGoal = async (req, res) => {
+    try {
+        const { userId, stepGoal, calGoal, planStart, planEnd } = req.body;
+        const goal = new Goal({
+            userId,
+            stepGoal,
+            calGoal,
+            planStart,
+            planEnd,
+        });
+        await goal.save();
+        res.status(201).json(goal);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+};
+
+```
+
+### controllers\trendController.js
+```js
+// controllers/trendController.js
+
+import Activity from "../models/Activity.js";
+import { computeTrend } from "../utils/trendUtils.js";
+import { analyzeUserFitness } from "../utils/aiAnalytics.js";
+
+export async function analyzeLongTrend(req, res) {
+    const trendSummary = `
+    Xu hướng đang ${trend.trendLabel === "increasing" ? "tăng mạnh" :
+               trend.trendLabel === "decreasing" ? "giảm" : "ổn định"}
+                (${trend.percentChange}%).
+
+    Mức độ vận động tổng thể ${
+        trend.percentChange > 0
+        ? "có cải thiện rõ rệt."
+        : trend.percentChange < 0
+        ? "đang giảm, cần chú ý hơn."
+        : "ổn định trong thời gian qua."
+    }
+
+    Độ ổn định: ${trend.consistency}/100.
+    Mức dao động giữa các ngày: ${trend.volatility}.
+    Chuỗi ngày đạt ≥8000 bước: ${trend.streak}.
+    `.trim();
+    
+    try {
+        const { userId, days = 90, userProfile = {} } = req.body;
+
+        const since = new Date();
+        since.setDate(since.getDate() - days);
+        const sinceStr = since.toISOString().slice(0, 10);
+
+        const daily = await Activity.aggregate([
+            { $match: { userId, date: { $gte: sinceStr } } },
+            { $group: {
+                _id: "$date",
+                steps: { $sum: "$steps" }
+            }},
+            { $sort: { _id: 1 } }
+        ]);
+
+        const formatted = daily.map(d => ({
+            date: d._id,
+            steps: d.steps
+        }));
+
+        if (formatted.length === 0)
+            return res.status(404).json({ message: "Không đủ dữ liệu." });
+
+        const trend = computeTrend(formatted, 7);
+
+        // AI summary
+        const ai = await analyzeUserFitness(formatted.slice(-14), userProfile);
+
+        return res.json({
+            message: "OK",
+            trend,
+            trendSummary,
+            ai
+        });
+    } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: e.message });
+    }
+
+}
+
+```
+
+### controllers\userController.js
+```js
+import User from "../models/User.js";
+import bcrypt from "bcryptjs";
+
+export const registerUser = async (req, res) => {
+    try {
+        const { name, email, password, age, height, weight, gender } = req.body;
+        const existing = await User.findOne({ email });
+        if (existing)
+            return res.status(400).json({ message: "Email đã tồn tại" });
+
+        const hashed = await bcrypt.hash(password, 10);
+        const user = new User({
+            name,
+            email,
+            password: hashed,
+            age,
+            height,
+            weight,
+            gender,
+        });
+        await user.save();
+        res.status(201).json({ message: "Đăng ký thành công", user });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+};
+
+export const loginUser = async (req, res) => {
+    try {
+        const { email, password } = req.body;
+        const user = await User.findOne({ email });
+        if (!user)
+            return res
+                .status(404)
+                .json({ message: "Không tìm thấy người dùng" });
+
+        const valid = await bcrypt.compare(password, user.password);
+        if (!valid) return res.status(401).json({ message: "Sai mật khẩu" });
+
+        res.status(200).json({
+            message: "Đăng nhập thành công",
+            userId: user._id,
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+};
+
+```
+
+### models\Activity.js
+```js
+import mongoose from "mongoose";
+
+const intervalSchema = new mongoose.Schema({
+    start: Date,
+    end: Date,
+    steps: Number,
+});
+
+const activitySchema = new mongoose.Schema({
+    userId: String,
+    date: String,
+    steps: Number,
+    distance_m: Number,
+    calories: Number,
+    source: [String],
+    intervals: [intervalSchema],
+    createdAt: { type: Date, default: Date.now },
+});
+
+export default mongoose.model("Activity", activitySchema);
+
+```
+
+### models\ChatLog.js
+```js
+import mongoose from "mongoose";
+
+const chatLogSchema = new mongoose.Schema({
+    userId: String,
+    message: String,
+    aiResponse: String,
+    context: Object,
+    timestamp: { type: Date, default: Date.now },
+});
+
+export default mongoose.model("ChatLog", chatLogSchema);
+
+```
+
+### models\Goal.js
+```js
+import mongoose from "mongoose";
+
+const goalSchema = new mongoose.Schema({
+    userId: String,
+    stepGoal: Number,
+    calGoal: Number,
+    planStart: String,
+    planEnd: String,
+});
+
+export default mongoose.model("Goal", goalSchema);
+
+```
+
+### models\Insight.js
+```js
+import mongoose from "mongoose";
+
+const insightSchema = new mongoose.Schema({
+    userId: String,
+    overview: String,
+    suggestions: [String],
+    target: String,
+    createdAt: { type: Date, default: Date.now },
+});
+
+export default mongoose.model("Insight", insightSchema);
+
+```
+
+### models\User.js
+```js
+import mongoose from "mongoose";
+
+const userSchema = new mongoose.Schema({
+    name: { type: String, required: true },
+    email: { type: String, required: true, unique: true },
+    password: { type: String, required: true },
+    age: Number,
+    height: Number,
+    weight: Number,
+    gender: { type: String, enum: ["male", "female", "other"] },
+    createdAt: { type: Date, default: Date.now },
+});
+
+export default mongoose.model("User", userSchema);
+
+```
+
+### routes\activityRoutes.js
+```js
+import express from "express";
+import {
+    uploadActivity,
+    getUserActivities,
+} from "../controllers/activityController.js";
+const router = express.Router();
+
+router.post("/", uploadActivity);
+router.get("/:userId", getUserActivities);
+
+export default router;
+
+```
+
+### routes\analyticsRoutes.js
+```js
+import express from "express";
+import { analyzeUserData } from "../controllers/analyticsController.js";
+
+const router = express.Router();
+
+router.post("/", analyzeUserData);
+
+export default router;
+
+```
+
+### routes\chatRoutes.js
+```js
+import express from "express";
+import { chatWithAI } from "../controllers/chatController.js";
+const router = express.Router();
+
+router.post("/", chatWithAI);
+
+export default router;
+
+```
+
+### routes\goalRoutes.js
+```js
+import express from "express";
+import { getGoals, createGoal } from "../controllers/goalController.js";
+
+const router = express.Router();
+router.get("/", getGoals);
+router.post("/", createGoal);
+export default router;
+
+```
+
+### routes\trendRoutes.js
+```js
+// routes/trendRoutes.js
+import express from "express";
+import { analyzeLongTrend } from "../controllers/trendController.js";
+
+const router = express.Router();
+
+router.post("/long", analyzeLongTrend);
+
+export default router;
+
+```
+
+### routes\userRoutes.js
+```js
+import express from "express";
+import { registerUser, loginUser } from "../controllers/userController.js";
+
+const router = express.Router();
+
+router.post("/register", registerUser);
+router.post("/login", loginUser);
+
+export default router;
+
+```
+
+### routes\video.js
+```js
+import express from "express";
+import multer from "multer";
+import fs from "fs";
+import path from "path";
+import { extractFrames } from "../utils/videoFrames.js";
+import { analyzeFramesWithGemini } from "../utils/geminiFrames.js";
+import Activity from "../models/Activity.js";
+
+const router = express.Router();
+const upload = multer({ dest: "uploads/" });
+
+router.post("/calc-calories", upload.single("video"), async (req, res) => {
+  try {
+    const file = req.file;
+    const userId = req.body.userId || "anonymous";
+
+    if (!file)
+      return res.status(400).json({ error: "Vui lòng upload video!" });
+
+    // 1. Tách frame
+    const frameDir = `frames_${Date.now()}`;
+    const frames = await extractFrames(file.path, frameDir);
+
+    // 2. Gọi AI
+    const aiResult = await analyzeFramesWithGemini(frames);
+
+    // AI trả về 1 chuỗi nên phải convert
+    const caloriesNumber = parseFloat(aiResult);
+
+    if (isNaN(caloriesNumber)) {
+      throw new Error("AI không trả đúng số calo");
+    }
+
+    // 3. Lưu vào database
+    const today = new Date().toISOString().slice(0, 10);
+
+    await Activity.updateOne(
+      { userId, date: today },
+      { $inc: { calories: caloriesNumber } },
+      { upsert: true }
+    );
+
+    // 4. Xoá file tạm
+    fs.unlinkSync(file.path);
+    fs.rmSync(frameDir, { recursive: true, force: true });
+
+    return res.json({
+      success: true,
+      calories: caloriesNumber,
+      rawAI: aiResult,
+    });
+  } catch (err) {
+    console.error("Video analysis error:", err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+export default router;
+
+```
+
+### routes\workoutRoutes.js
+```js
+import express from "express";
+import Activity from "../models/Activity.js";
+import Goal from "../models/Goal.js";
+import OpenAI from "openai";
+
+const router = express.Router();
+
+const openai = new OpenAI({
+    apiKey: process.env.OPENAI_API_KEY,
+});
+
+// =================== AI WORKOUT GENERATOR =====================
+
+router.post("/generate", async (req, res) => {
+    try {
+        const { userId, availableMinutes = 20 } = req.body;
+
+        if (!userId) {
+            return res.status(400).json({ error: "Missing userId" });
+        }
+
+        // 1. Lấy dữ liệu 7 ngày
+        const last7 = await Activity.find({ userId })
+            .sort({ date: -1 })
+            .limit(7);
+
+        const summary = last7.map(a => ({
+            date: a.date,
+            steps: a.steps,
+            distanceKm: (a.distance / 1000).toFixed(2),
+            calories: Math.round(a.calories)
+        }));
+
+        // 2. Lấy mục tiêu người dùng
+        const goal = await Goal.findOne({ userId }).sort({ createdAt: -1 });
+
+        // 3. Prompt gửi AI
+        const aiPrompt = `
+Bạn là HLV cá nhân chuyên nghiệp.
+Hãy tạo bài tập cá nhân hóa cho người dùng dựa trên:
+
+=== DỮ LIỆU 7 NGÀY ===
+${JSON.stringify(summary, null, 2)}
+
+=== MỤC TIÊU ===
+${goal ? JSON.stringify(goal, null, 2) : "Không có"}
+
+=== THỜI GIAN NGƯỜI DÙNG CÓ SẴN ===
+${availableMinutes} phút
+
+=== YÊU CẦU TRẢ LỜI ===
+Hãy trả về dạng JSON như sau:
+
+{
+  "warmup": [
+    {"name": "", "duration": 2, "instruction": ""},
+    ...
+  ],
+  "main": [
+    {"name": "", "duration": 5, "instruction": ""},
+    ...
+  ],
+  "cooldown": [
+    {"name": "", "duration": 3, "instruction": ""},
+    ...
+  ],
+  "totalMinutes": 20,
+  "note": "Gợi ý ngắn gọn dựa trên dữ liệu người dùng"
+}
+
+⚠️ Tổng thời gian <= availableMinutes.
+⚠️ Nội dung phù hợp mức vận động thực tế của người dùng.
+
+Trả lời JSON THUẦN KHÔNG kèm text.
+        `;
+
+        // 4. Gửi AI
+        const response = await openai.chat.completions.create({
+            model: "gpt-4o-mini",
+            messages: [
+                { role: "user", content: aiPrompt }
+            ]
+        });
+
+        const raw = response.choices[0].message.content
+            .replace(/```json/g, "")
+            .replace(/```/g, "")
+            .trim();
+
+        const workout = JSON.parse(raw);
+
+        res.json({
+            workout,
+            last7Days: summary,
+            goal
+        });
+
+    } catch (err) {
+        console.log("Workout AI error:", err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+export default router;
+
+```
+
+### utils\aiAnalytics.js
+```js
+import OpenAI from "openai";
+import dotenv from "dotenv";
+dotenv.config();
+
+const openai = new OpenAI({
+    apiKey: process.env.OPENAI_API_KEY,
+});
+
+/**
+ * Hàm gọi AI để phân tích dữ liệu tập luyện và sinh gợi ý.
+ * @param {Array} activityData - Dữ liệu hoạt động 7 ngày gần nhất của user.
+ * @param {Object} userProfile - Thông tin người dùng (tuổi, giới tính, mục tiêu,...)
+ */
+export const analyzeUserFitness = async (activityData, userProfile) => {
+    const summary = activityData
+        .map(
+            (a) =>
+                `Ngày ${a.date}: ${a.steps} bước, ${a.distance_m}m, ${a.calories} cal.`
+        )
+        .join("\n");
+
+    const prompt = `
+Bạn là huấn luyện viên AI cá nhân.
+Dưới đây là dữ liệu tập luyện của người dùng trong 7 ngày qua:
+${summary}
+
+Thông tin người dùng:
+${JSON.stringify(userProfile)}
+
+Hãy:
+1. Đưa ra nhận xét tổng quan (ngắn gọn, thân thiện).
+2. Đưa ra 1-2 gợi ý cụ thể để cải thiện sức khỏe hoặc duy trì phong độ.
+3. Đưa ra 1 chỉ số khuyến nghị (ví dụ: bước/ngày hoặc cal/ngày).
+
+Trả về kết quả theo định dạng JSON sau:
+{
+  "overview": "...",
+  "suggestions": ["...", "..."],
+  "target": "..."
+}
+`;
+
+    const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+    });
+
+    try {
+        // Trích xuất JSON từ phản hồi AI
+        const text = response.choices[0].message.content
+            .replace(/```json/g, "")
+            .replace(/```/g, "")
+            .trim();
+        const json = JSON.parse(text);
+        return json;
+    } catch (e) {
+        return {
+            overview: "Không phân tích được dữ liệu.",
+            suggestions: ["Vui lòng thử lại sau."],
+            target: "Không có dữ liệu",
+        };
+    }
+};
+
+```
+
+### utils\aiHelper.js
+```js
+import OpenAI from "openai";
+import dotenv from "dotenv";
+dotenv.config();
+
+const openai = new OpenAI({
+    apiKey: process.env.OPENAI_API_KEY,
+});
+
+export const getAISuggestion = async (context, message) => {
+    const { last7Days = [], trend7days, userProfile = {} } = context;
+
+    const prompt = `
+Bạn là HUẤN LUYỆN VIÊN THỂ HÌNH AI CAO CẤP.
+Nhiệm vụ: đưa ra lời khuyên NGẮN GỌN, DỄ HIỂU, CÓ ĐỘNG LỰC và DỰA TRÊN DỮ LIỆU.
+
+=====================
+📌 DỮ LIỆU NGƯỜI DÙNG (7 ngày)
+${JSON.stringify(last7Days, null, 2)}
+
+📌 XU HƯỚNG 7 NGÀY: ${trend7days}
+
+📌 THÔNG TIN NGƯỜI DÙNG:
+${JSON.stringify(userProfile)}
+
+📌 CÂU HỎI NGƯỜI DÙNG:
+"${message}"
+=====================
+
+Hãy trả lời theo format:
+
+1) **Nhận xét tổng quan**  
+- Phân tích độ ổn định, mức độ vận động, sự tiến bộ hoặc giảm sút.
+- Nếu dữ liệu thấp → động viên nhẹ nhàng.
+- Nếu dữ liệu tốt → khen và đề xuất duy trì.
+
+2) **Coach & Động lực**  
+- Một câu nói truyền động lực, kiểu PT chuyên nghiệp.
+
+3) **Mục tiêu đề xuất hôm nay**  
+- Dựa theo trung bình 7 ngày → đề xuất bước chân (bước), cal, hoặc thời gian đi bộ.
+
+4) **Gợi ý cải thiện ngay**  
+- 2–3 gợi ý nhỏ: ví dụ tăng thêm 500 bước, chia nhỏ buổi đi bộ, uống nước, giãn cơ.
+
+5) **Trả lời câu hỏi của người dùng**  
+- Liên hệ trực tiếp dữ liệu cá nhân & câu hỏi họ hỏi.
+
+Trả lời bằng **TIẾNG VIỆT** và KHÔNG dài dòng.
+`;
+
+    const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+    });
+
+    return completion.choices[0].message.content;
+};
+
+```
+
+### utils\extractFrames.js
+```js
+import ffmpeg from "fluent-ffmpeg";
+import ffmpegStatic from "ffmpeg-static";
+import ffprobeStatic from "ffprobe-static";
+import fs from "fs";
+
+// Set path để tránh lỗi ffprobe not found
+ffmpeg.setFfmpegPath(ffmpegStatic);
+ffmpeg.setFfprobePath(ffprobeStatic.path);
+
+export const extractFrames = (videoPath, outputDir) => {
+    return new Promise((resolve, reject) => {
+
+        // Tạo folder nếu chưa có
+        if (!fs.existsSync(outputDir)) {
+            fs.mkdirSync(outputDir, { recursive: true });
+        }
+
+        // Xóa các ảnh cũ trong thư mục frames
+        for (const file of fs.readdirSync(outputDir)) {
+            fs.unlinkSync(`${outputDir}/${file}`);
+        }
+
+        ffmpeg(videoPath)
+            .on("end", () => {
+                const frames = fs.readdirSync(outputDir)
+                    .filter(f => f.endsWith(".jpg"))
+                    .map(f => `${outputDir}/${f}`);
+
+                resolve(frames);
+            })
+            .on("error", (err) => {
+                console.error("FFmpeg error:", err);
+                reject(err);
+            })
+            .screenshots({
+                folder: outputDir,
+                count: 8,           // Trích 8 ảnh đại diện video
+                filename: "frame-%02i.jpg",
+                size: "512x?"
+            });
+    });
+};
+
+```
+
+### utils\geminiFrames.js
+```js
+import fs from "fs";
+import { GoogleGenerativeAI } from "@google/generative-ai";
+
+if (!process.env.GOOGLE_API_KEY) {
+  console.error("❌ GOOGLE_API_KEY is missing! Check your .env file.");
+}
+
+const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY);
+
+const model = genAI.getGenerativeModel({
+  model: "gemini-2.5-flash"
+});
+
+export async function analyzeFramesWithGemini(frames) {
+  try {
+    if (!frames || frames.length === 0) {
+      throw new Error("No frames provided");
+    }
+
+    const imageParts = frames.map(path => ({
+      inlineData: {
+        data: fs.readFileSync(path).toString("base64"),
+        mimeType: "image/jpeg"
+      }
+    }));
+
+    const prompt = `
+Bạn là AI phân tích vận động để ước tính calories.
+Hãy xem các ảnh (frame video) và ước lượng số calories tiêu hao.
+Chỉ trả về một con số duy nhất.
+    `;
+
+    const result = await model.generateContent([prompt, ...imageParts]);
+    const text = result.response.text().trim();
+
+    return text;
+
+  } catch (err) {
+    console.error("❌ Gemini frame analysis error:", err.message || err);
+    throw new Error("Không phân tích được video");
+  }
+}
+
+```
+
+### utils\geminiVideo.js
+```js
+import fs from "fs";
+import { GoogleGenerativeAI } from "@google/generative-ai";
+
+if (!process.env.GOOGLE_API_KEY) {
+  console.error("❌ GOOGLE_API_KEY is missing! Check your .env file.");
+}
+
+const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY);
+
+const model = genAI.getGenerativeModel({
+  model: "gemini-2.5-flash"
+});
+
+export async function analyzeVideoFrames(frames) {
+  try {
+    if (!frames || frames.length === 0) {
+      throw new Error("No frames provided");
+    }
+
+    const prompt = `
+Hãy phân tích các frame và ước tính số calories tiêu hao. 
+Chỉ trả về con số, không kèm mô tả.
+    `;
+
+    const images = frames.map(file => ({
+      inlineData: {
+        data: fs.readFileSync(file).toString("base64"),
+        mimeType: "image/jpeg",
+      }
+    }));
+
+    const result = await model.generateContent([prompt, ...images]);
+
+    return result.response.text().trim();
+
+  } catch (err) {
+    console.error("❌ Gemini video analysis error:", err.message || err);
+    throw new Error("Không phân tích được video");
+  }
+}
+
+```
+
+### utils\trendUtils.js
+```js
+// utils/trendUtils.js
+
+export function computeTrend(dailyArray, window = 7) {
+    // dailyArray: [{date: "2025-01-03", steps: xxx}, ...] sorted ASC
+
+    const n = dailyArray.length;
+    if (n === 0) return null;
+
+    const y = dailyArray.map(d => d.steps);
+    const x = [...Array(n).keys()];
+
+    // -------- Linear Regression Slope --------
+    const xMean = avg(x);
+    const yMean = avg(y);
+
+    let num = 0, den = 0;
+    for (let i = 0; i < n; i++) {
+        num += (x[i] - xMean) * (y[i] - yMean);
+        den += (x[i] - xMean) ** 2;
+    }
+
+    const slope = den === 0 ? 0 : num / den;
+
+    // -------- Moving Average --------
+    const movingAvg = [];
+    for (let i = 0; i < n; i++) {
+        const start = Math.max(0, i - window + 1);
+        const sub = y.slice(start, i + 1);
+        movingAvg.push({
+            date: dailyArray[i].date,
+            avg: Math.round(avg(sub)),
+        });
+    }
+
+    // -------- Percent Change --------
+    const firstAvg = avg(y.slice(0, Math.min(window, n)));
+    const lastAvg = avg(y.slice(-Math.min(window, n)));
+    const percentChange = firstAvg === 0 ? 0 : ((lastAvg - firstAvg) / firstAvg) * 100;
+
+    // -------- Consistency Score --------
+    // Đánh giá độ đều đặn (ít dao động -> cao)
+    const deviation = stdDev(y);
+    const consistency = Math.max(0, 100 - deviation / 10);
+
+    // -------- Volatility --------
+    const diffs = [];
+    for (let i = 1; i < y.length; i++) diffs.push(Math.abs(y[i] - y[i-1]));
+    const volatility = Math.round(avg(diffs));
+
+    // -------- Active Streak --------
+    const streak = computeStreak(dailyArray);
+
+    // -------- Trend Label --------
+    const label = slope > 5 ? "increasing"
+                : slope < -5 ? "decreasing"
+                : "stable";
+
+    return {
+        slope,
+        trendLabel: label,
+        movingAvg,
+        percentChange: Number(percentChange.toFixed(2)),
+        consistency: Number(consistency.toFixed(2)),
+        volatility,
+        streak,
+        startDate: dailyArray[0].date,
+        endDate: dailyArray[n - 1].date
+    };
+}
+
+// ----- Helper functions -----
+function avg(arr) {
+    return arr.reduce((a, b) => a + b, 0) / arr.length;
+}
+
+function stdDev(arr) {
+    const mean = avg(arr);
+    const sq = arr.map(x => (x - mean) ** 2);
+    return Math.sqrt(avg(sq));
+}
+
+function computeStreak(dArr) {
+    let streak = 0;
+    for (let i = dArr.length - 1; i >= 0; i--) {
+        if (dArr[i].steps >= 8000) streak++;
+        else break;
+    }
+    return streak;
+}
+
+```
+
+### utils\videoAI.js
+```js
+import OpenAI from "openai";
+import fs from "fs";
+import { extractFrames } from "./extractFrames.js";
+
+const openai = new OpenAI({
+    apiKey: process.env.OPENAI_API_KEY,
+});
+
+export const analyzeVideoCalories = async (videoPath) => {
+
+    // 1) Extract frames
+    const frames = await extractFrames(videoPath, "frames");
+
+    // 2) Upload từng frame lên OpenAI
+    const uploadImages = await Promise.all(
+        frames.map(f =>
+            openai.files.create({
+                file: fs.createReadStream(f),
+                purpose: "vision"
+            })
+        )
+    );
+
+    // 3) Tạo message list chứa nhiều ảnh
+    const content = [
+        {
+            type: "text",
+            text: "Hãy phân tích chuỗi ảnh này (trích từ video tập luyện) và ước tính calo tiêu hao."
+        },
+        ...uploadImages.map(f => ({
+            type: "file",
+            file_id: f.id
+        }))
+    ];
+
+    // 4) Gửi cho GPT-4o
+    const response = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+            { role: "system", content: "Bạn là chuyên gia thể hình AI." },
+            { role: "user", content }
+        ]
+    });
+
+    const output = response.choices[0].message.content;
+
+    // 5) Lấy số calorie
+    const match = output.match(/(\d+(\.\d+)?)/);
+    const calories = match ? parseFloat(match[0]) : 0;
+
+    return calories;
+};
+
+```
+
+### utils\videoFrames.js
+```js
+import ffmpeg from "fluent-ffmpeg";
+import fs from "fs";
+import path from "path";
+import ffmpegPath from "@ffmpeg-installer/ffmpeg";
+
+ffmpeg.setFfmpegPath(ffmpegPath.path);
+
+export function extractFrames(videoPath, outputDir) {
+  return new Promise((resolve, reject) => {
+    // Tạo thư mục nếu chưa có
+    fs.mkdirSync(outputDir, { recursive: true });
+
+    ffmpeg(videoPath)
+      .output(path.join(outputDir, "frame-%03d.jpg"))
+      .outputOptions(["-vf fps=1"]) // 1 frame mỗi giây
+      .on("end", () => {
+        const frames = fs
+          .readdirSync(outputDir)
+          .filter((f) => f.endsWith(".jpg"))
+          .map((f) => path.join(outputDir, f));
+        resolve(frames);
+      })
+      .on("error", (err) => {
+        console.error("FFmpeg error:", err);
+        reject(err);
+      })
+      .run();
+  });
+}
+
+```
